@@ -27,6 +27,13 @@ MP3, FLAC, WAV, OGG (Vorbis), and M4A (AAC / ALAC).
 
 ## Build and Test
 
+One-command Windows build (checks prerequisites, runs Rust tests, Kotlin unit tests, and builds the APK):
+```powershell
+.\build.ps1
+```
+
+Or run steps manually:
+
 Run Rust unit tests:
 ```powershell
 cd rust

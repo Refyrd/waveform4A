@@ -27,6 +27,13 @@ MP3, FLAC, WAV, OGG (Vorbis), M4A (AAC / ALAC).
 
 ## Сборка и тестирование
 
+Сборка одной командой на Windows (проверяет окружение, запускает тесты Rust, JVM-тесты Kotlin и собирает APK):
+```powershell
+.\build.ps1
+```
+
+Либо вручную по шагам:
+
 Запуск модульных тестов Rust:
 ```powershell
 cd rust
