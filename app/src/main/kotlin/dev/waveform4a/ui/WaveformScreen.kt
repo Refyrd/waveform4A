@@ -557,22 +557,22 @@ private fun MaterialEqualizerCanvas(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val rawLoudness = if (isPlaying) sampleLocalLoudness(bars, progress) else 1f
-    val smoothedLoudness by animateFloatAsState(
-        targetValue = rawLoudness,
+    val targetPower = if (isPlaying) sampleLocalLoudness(bars, progress) else 0f
+    val reactivePower by animateFloatAsState(
+        targetValue = targetPower,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
         ),
-        label = "smoothedLoudness",
+        label = "reactivePower",
     )
-    val phase = if (isPlaying) {
+    val phase = if (isPlaying && style != WaveAnimationStyle.Equalizer) {
         val transition = rememberInfiniteTransition(label = "eqPulse")
         val value by transition.animateFloat(
             initialValue = 0f,
             targetValue = (2f * PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                animation = tween(durationMillis = 900, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "eqPhase",
@@ -601,9 +601,8 @@ private fun MaterialEqualizerCanvas(
         drawWaveform(
             bars = bars,
             progress = progress,
-            isPlaying = isPlaying,
+            reactivePower = reactivePower,
             phase = phase,
-            smoothedLoudness = smoothedLoudness,
             style = style,
             waveColor = waveColor,
             strokePx = strokePx,

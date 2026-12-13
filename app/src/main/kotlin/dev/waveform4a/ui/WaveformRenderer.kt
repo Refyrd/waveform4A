@@ -23,15 +23,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import dev.waveform4a.audio.WaveformEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class WaveAnimationStyle(val label: String) {
     Equalizer("Equalizer"),
-    LoudnessPulse("Loudness"),
-    MirrorWave("M3 Wave"),
-    Ripple("Ripple"),
+    LiveLine("Live line"),
+    LiveBars("Live bars"),
 }
 
 internal fun sampleLocalLoudness(bars: List<Float>, progress: Float): Float {
@@ -46,7 +46,6 @@ internal fun sampleLocalLoudness(bars: List<Float>, progress: Float): Float {
 
 internal fun computeExportPixelSize(heightDp: Float, exportWidthPx: Int = 2048): Pair<Int, Int> {
     val safeHeight = heightDp.coerceIn(120f, 280f)
-    // Match typical ~340dp mobile card width ratio so line thickness & proportions stay consistent.
     val pxHeight = ((safeHeight / 340f) * exportWidthPx).roundToInt().coerceAtLeast(512)
     return exportWidthPx to pxHeight
 }
@@ -54,37 +53,32 @@ internal fun computeExportPixelSize(heightDp: Float, exportWidthPx: Int = 2048):
 fun DrawScope.drawWaveform(
     bars: List<Float>,
     progress: Float,
-    isPlaying: Boolean,
+    reactivePower: Float,
     phase: Float,
-    smoothedLoudness: Float,
     style: WaveAnimationStyle,
     waveColor: Color,
     strokePx: Float,
     contentPaddingPx: Float = 0f,
+    isExport: Boolean = false,
 ) {
     val drawWidth = (size.width - contentPaddingPx * 2f).coerceAtLeast(1f)
     val drawHeight = (size.height - contentPaddingPx * 2f).coerceAtLeast(1f)
     val centerY = size.height / 2f
     val maxHalfH = ((drawHeight - strokePx) * 0.48f).coerceAtLeast(strokePx)
-    val minHalfH = (strokePx * 0.15f).coerceAtLeast(3f)
 
-    if (style == WaveAnimationStyle.MirrorWave) {
-        // Wide crest spacing keeps M3 Wave smooth and legible instead of a dense zigzag.
-        val crestSlotPx = (strokePx * 3.8f).coerceAtLeast(drawWidth / 28f)
-        val waveCount = (drawWidth / crestSlotPx).toInt().coerceIn(12, 28)
-        val waveBars = WaveformEngine.resampleBars(bars, waveCount)
-        drawSmoothWavePath(
-            bars = waveBars,
+    if (style == WaveAnimationStyle.LiveLine) {
+        drawLiveReactiveLine(
+            bars = bars,
             startX = contentPaddingPx,
             drawWidth = drawWidth,
             centerY = centerY,
             maxHalfH = maxHalfH,
             progress = progress,
-            isPlaying = isPlaying,
+            power = if (isExport) 1f else reactivePower.coerceIn(0f, 1f),
             phase = phase,
-            loudness = smoothedLoudness,
             waveColor = waveColor,
             strokePx = strokePx,
+            isExport = isExport,
         )
         return
     }
@@ -97,42 +91,24 @@ fun DrawScope.drawWaveform(
 
     val activeCutoff = progress.coerceIn(0f, 1f) * count
     val slot = drawWidth / count
+    val power = if (isExport) 1f else reactivePower.coerceIn(0f, 1f)
 
     for (i in 0 until count) {
         val baseAmp = visibleBars[i]
-        val dist = abs(i - activeCutoff)
-        val scale = when (style) {
+        val halfH = when (style) {
             WaveAnimationStyle.Equalizer -> {
-                if (isPlaying && dist < 5f) {
-                    val wave = 0.5f + 0.5f * sin(phase + i * 0.7f)
-                    1f + (1f - dist / 5f) * (0.10f + 0.18f * smoothedLoudness) * wave
-                } else {
-                    1f
-                }
+                (maxHalfH * baseAmp).coerceIn((strokePx * 0.15f).coerceAtLeast(2f), maxHalfH)
             }
 
-            WaveAnimationStyle.LoudnessPulse -> {
-                if (isPlaying) {
-                    0.35f + 0.75f * smoothedLoudness
-                } else {
-                    1f
-                }
+            WaveAnimationStyle.LiveBars -> {
+                // Flat baseline when silent/paused (halfH = 0), jumps proportional to loudness when playing.
+                val jitter = if (isExport) 1f else 0.72f + 0.28f * sin(phase * 2.2f + i * 1.1f)
+                (maxHalfH * baseAmp * power * jitter).coerceIn(0f, maxHalfH)
             }
 
-            WaveAnimationStyle.Ripple -> {
-                if (isPlaying) {
-                    val ripple = 0.5f + 0.5f * sin(phase * 1.4f - dist * 0.35f)
-                    val falloff = (1f - (dist / (count * 0.5f))).coerceIn(0f, 1f)
-                    0.78f + (0.36f * smoothedLoudness * ripple * falloff)
-                } else {
-                    1f
-                }
-            }
-
-            WaveAnimationStyle.MirrorWave -> 1f
+            WaveAnimationStyle.LiveLine -> 0f
         }
 
-        val halfH = (maxHalfH * baseAmp * scale).coerceIn(minHalfH, maxHalfH)
         val x = contentPaddingPx + slot * (i + 0.5f)
         val isActive = i <= activeCutoff
 
@@ -146,48 +122,68 @@ fun DrawScope.drawWaveform(
     }
 }
 
-private fun DrawScope.drawSmoothWavePath(
+private fun DrawScope.drawLiveReactiveLine(
     bars: List<Float>,
     startX: Float,
     drawWidth: Float,
     centerY: Float,
     maxHalfH: Float,
     progress: Float,
-    isPlaying: Boolean,
+    power: Float,
     phase: Float,
-    loudness: Float,
     waveColor: Color,
     strokePx: Float,
+    isExport: Boolean,
 ) {
-    val count = bars.size
-    if (count < 2) return
-    val slot = drawWidth / count
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val endX = startX + drawWidth
 
-    val loudnessScale = if (isPlaying) 0.62f + 0.48f * loudness else 1f
-    val points = List(count) { i ->
-        val sign = if (i % 2 == 0) -1f else 1f
-        val waveShift = if (isPlaying) 0.92f + 0.08f * sin(phase + i * 0.5f) else 1f
-        val amp = (bars[i] * loudnessScale * waveShift).coerceIn(0.10f, 1f)
-        Offset(
-            x = startX + slot * (i + 0.5f),
-            y = centerY + sign * maxHalfH * amp,
+    // Completely flat Material line when paused or silent.
+    if (!isExport && power <= 0.01f) {
+        val splitX = startX + drawWidth * clampedProgress
+        drawLine(
+            color = waveColor.copy(alpha = 0.28f),
+            start = Offset(startX, centerY),
+            end = Offset(endX, centerY),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
         )
+        if (clampedProgress > 0.002f) {
+            drawLine(
+                color = waveColor,
+                start = Offset(startX, centerY),
+                end = Offset(splitX, centerY),
+                strokeWidth = strokePx,
+                cap = StrokeCap.Round,
+            )
+        }
+        return
     }
 
-    val fullPath = Path().apply {
-        moveTo(points.first().x, points.first().y)
-        for (i in 0 until points.lastIndex) {
-            val p0 = points[i]
-            val p1 = points[i + 1]
-            quadraticTo(p0.x, p0.y, (p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f)
+    val segments = 72
+    val fullPath = Path()
+    for (i in 0..segments) {
+        val u = i / segments.toFloat()
+        val x = startX + drawWidth * u
+        // Anchor both ends smoothly to the centerline.
+        val edgeTaper = sin(PI * u).toFloat()
+        val yOffset = if (isExport) {
+            val idx = (u * (bars.size - 1).coerceAtLeast(0)).roundToInt().coerceIn(0, bars.lastIndex.coerceAtLeast(0))
+            val amp = bars.getOrElse(idx) { 0f }
+            val carrier = sin(u * PI * 14f).toFloat()
+            maxHalfH * amp * carrier * edgeTaper
+        } else {
+            val carrier = sin(u * PI * 10f - phase * 2f).toFloat()
+            val kick = 0.65f + 0.35f * cos(u * PI * 18f + phase * 3f).toFloat()
+            maxHalfH * power * carrier * kick * edgeTaper
         }
-        lineTo(points.last().x, points.last().y)
+        val y = centerY + yOffset
+        if (i == 0) fullPath.moveTo(x, y) else fullPath.lineTo(x, y)
     }
 
     val stroke = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
     drawPath(path = fullPath, color = waveColor.copy(alpha = 0.28f), style = stroke)
 
-    val clampedProgress = progress.coerceIn(0f, 1f)
     if (clampedProgress > 0.002f) {
         val activePath = Path()
         val measure = PathMeasure().apply { setPath(fullPath, false) }
@@ -233,13 +229,13 @@ suspend fun exportWaveformPng(
         drawWaveform(
             bars = bars,
             progress = if (progress <= 0.005f) 1f else progress,
-            isPlaying = false,
+            reactivePower = 1f,
             phase = 0f,
-            smoothedLoudness = 1f,
             style = style,
             waveColor = waveColor,
             strokePx = strokePx,
             contentPaddingPx = padPx,
+            isExport = true,
         )
     }
 
