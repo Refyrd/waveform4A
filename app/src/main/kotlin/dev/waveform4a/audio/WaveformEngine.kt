@@ -17,19 +17,23 @@ data class ParsedTrack(
 )
 
 object WaveformEngine {
-    private object NativeBridge {
+    private object NativeLoader {
         init {
             System.loadLibrary("waveform4a")
         }
 
-        external fun nativeParseFd(fd: Int, extHint: String, barCount: Int): FloatArray
+        fun ensureLoaded() = Unit
     }
+
+    @JvmStatic
+    private external fun nativeParseFd(fd: Int, extHint: String, barCount: Int): FloatArray
 
     suspend fun parseUri(
         context: Context,
         uri: Uri,
         barCount: Int = 96,
     ): ParsedTrack = withContext(Dispatchers.IO) {
+        NativeLoader.ensureLoaded()
         val displayName = queryDisplayName(context, uri) ?: "Audio track"
         val extHint = displayName.substringAfterLast('.', "").lowercase(Locale.ROOT)
 
@@ -44,7 +48,7 @@ object WaveformEngine {
             throw t
         }
 
-        val packed = NativeBridge.nativeParseFd(rawFd, extHint, barCount)
+        val packed = nativeParseFd(rawFd, extHint, barCount)
         unpackWaveformResult(displayName, packed)
     }
 
