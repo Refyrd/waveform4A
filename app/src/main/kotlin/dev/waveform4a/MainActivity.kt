@@ -1,6 +1,7 @@
 package dev.waveform4a
 
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,7 +23,7 @@ import dev.waveform4a.audio.WaveformEngine
 import dev.waveform4a.ui.ResolvedStageColors
 import dev.waveform4a.ui.WaveformScreen
 import dev.waveform4a.ui.WaveformUiState
-import dev.waveform4a.ui.exportWaveformVideo
+import dev.waveform4a.ui.exportWaveformVideoToFile
 import dev.waveform4a.ui.theme.WaveformTheme
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
                 var uiState by remember { mutableStateOf(WaveformUiState()) }
                 var selectedAudioUri by remember { mutableStateOf<Uri?>(null) }
                 var pendingExportColors by remember { mutableStateOf<ResolvedStageColors?>(null) }
+                var pendingFileName by remember { mutableStateOf("waveform.mp4") }
 
                 val player = remember {
                     TrackPlayer(
@@ -53,7 +55,6 @@ class MainActivity : ComponentActivity() {
                     onDispose { player.release() }
                 }
 
-                // Frame-synced clock so sliding waveform runs at full 60/120 Hz without MediaPlayer jitter.
                 LaunchedEffect(uiState.isPlaying) {
                     if (!uiState.isPlaying) return@LaunchedEffect
                     var lastFrameMs = withFrameMillis { it }
@@ -75,6 +76,41 @@ class MainActivity : ComponentActivity() {
                             positionMs = posLong,
                             progress = (posLong.toFloat() / dur.toFloat()).coerceIn(0f, 1f),
                         )
+                    }
+                }
+
+                fun launchExport(colors: ResolvedStageColors, fileName: String, fallbackUri: Uri?) {
+                    val track = uiState.track ?: return
+                    val audioUri = selectedAudioUri ?: return
+                    scope.launch {
+                        uiState = uiState.copy(isExporting = true, exportProgress = 0f)
+                        runCatching {
+                            exportWaveformVideoToFile(
+                                context = context,
+                                audioUri = audioUri,
+                                fileName = fileName,
+                                fallbackOutputUri = fallbackUri,
+                                bars = track.bars,
+                                durationMs = track.durationMs,
+                                style = uiState.animationStyle,
+                                waveColor = colors.wave,
+                                backgroundColor = colors.background,
+                                includeBackground = uiState.exportWithBackground,
+                                lineThicknessDp = uiState.lineThicknessDp,
+                                heightDp = uiState.heightDp,
+                                intensity = uiState.intensity,
+                                smoothness = uiState.smoothness,
+                                onProgress = { p ->
+                                    uiState = uiState.copy(exportProgress = p)
+                                },
+                            )
+                        }.onSuccess { savedWhere ->
+                            uiState = uiState.copy(isExporting = false, exportProgress = 0f)
+                            snackbarHostState.showSnackbar("Saved MP4: $savedWhere")
+                        }.onFailure { err ->
+                            uiState = uiState.copy(isExporting = false, exportProgress = 0f)
+                            snackbarHostState.showSnackbar(err.message ?: "Failed to export MP4 video")
+                        }
                     }
                 }
 
@@ -112,45 +148,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                val exportVideoLauncher = rememberLauncherForActivityResult(
+                val exportVideoLegacyLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.CreateDocument("video/mp4"),
                 ) { uri: Uri? ->
-                    val track = uiState.track
-                    val audioUri = selectedAudioUri
                     val colors = pendingExportColors
+                    val name = pendingFileName
                     pendingExportColors = null
-                    if (uri == null || track == null || audioUri == null || colors == null) {
-                        return@rememberLauncherForActivityResult
-                    }
-
-                    scope.launch {
-                        uiState = uiState.copy(isExporting = true, exportProgress = 0f)
-                        runCatching {
-                            exportWaveformVideo(
-                                context = context,
-                                audioUri = audioUri,
-                                outputUri = uri,
-                                bars = track.bars,
-                                durationMs = track.durationMs,
-                                style = uiState.animationStyle,
-                                waveColor = colors.wave,
-                                backgroundColor = colors.background,
-                                includeBackground = uiState.exportWithBackground,
-                                lineThicknessDp = uiState.lineThicknessDp,
-                                heightDp = uiState.heightDp,
-                                intensity = uiState.intensity,
-                                smoothness = uiState.smoothness,
-                                onProgress = { p ->
-                                    uiState = uiState.copy(exportProgress = p)
-                                },
-                            )
-                        }.onSuccess {
-                            uiState = uiState.copy(isExporting = false, exportProgress = 0f)
-                            snackbarHostState.showSnackbar("Waveform MP4 video exported")
-                        }.onFailure { err ->
-                            uiState = uiState.copy(isExporting = false, exportProgress = 0f)
-                            snackbarHostState.showSnackbar(err.message ?: "Failed to export MP4 video")
-                        }
+                    if (uri != null && colors != null) {
+                        launchExport(colors, name, uri)
                     }
                 }
 
@@ -179,6 +184,12 @@ class MainActivity : ComponentActivity() {
                     onSelectWaveColor = { idx ->
                         uiState = uiState.copy(waveColorIndex = idx)
                     },
+                    onSetCustomBackground = { color ->
+                        uiState = uiState.copy(backgroundIndex = 5, customBackgroundColor = color)
+                    },
+                    onSetCustomWaveColor = { color ->
+                        uiState = uiState.copy(waveColorIndex = 5, customWaveColor = color)
+                    },
                     onChangeLineThickness = { thickness ->
                         uiState = uiState.copy(lineThicknessDp = thickness)
                     },
@@ -199,8 +210,14 @@ class MainActivity : ComponentActivity() {
                             .substringBeforeLast('.')
                             .replace(Regex("[^A-Za-z0-9._-]"), "_")
                             .ifBlank { "waveform" }
-                        pendingExportColors = colors
-                        exportVideoLauncher.launch("${baseName}_waveform.mp4")
+                        val fileName = "${baseName}_waveform.mp4"
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            launchExport(colors, fileName, fallbackUri = null)
+                        } else {
+                            pendingExportColors = colors
+                            pendingFileName = fileName
+                            exportVideoLegacyLauncher.launch(fileName)
+                        }
                     },
                 )
             }

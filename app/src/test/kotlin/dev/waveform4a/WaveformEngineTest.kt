@@ -44,8 +44,7 @@ class WaveformEngineTest {
         assertTrue(computeWindowSpan(180_000L) < computeWindowSpan(10_000L))
 
         val (w, h) = computeVideoPixelSize(200f)
-        assertEquals(1088, w)
-        assertEquals(0, w % 16)
-        assertEquals(0, h % 16)
+        assertEquals(1280, w)
+        assertEquals(720, h)
     }
 }

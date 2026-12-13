@@ -1,5 +1,6 @@
 package dev.waveform4a.ui
 
+import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,23 +48,31 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +95,8 @@ data class WaveformUiState(
     val animationStyle: WaveAnimationStyle = WaveAnimationStyle.Wave,
     val backgroundIndex: Int = 0,
     val waveColorIndex: Int = 0,
+    val customBackgroundColor: Color? = null,
+    val customWaveColor: Color? = null,
     val lineThicknessDp: Float = 6f,
     val heightDp: Float = 200f,
     val intensity: Float = 1.2f,
@@ -103,6 +116,8 @@ private data class SwatchOption(
     val content: Color,
 )
 
+private enum class PickerTarget { Background, Line }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WaveformScreen(
@@ -114,6 +129,8 @@ fun WaveformScreen(
     onSelectStyle: (WaveAnimationStyle) -> Unit,
     onSelectBackground: (Int) -> Unit,
     onSelectWaveColor: (Int) -> Unit,
+    onSetCustomBackground: (Color) -> Unit,
+    onSetCustomWaveColor: (Color) -> Unit,
     onChangeLineThickness: (Float) -> Unit,
     onChangeHeight: (Float) -> Unit,
     onChangeIntensity: (Float) -> Unit,
@@ -122,6 +139,8 @@ fun WaveformScreen(
     onExportVideo: (ResolvedStageColors) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    var pickerTarget by remember { mutableStateOf<PickerTarget?>(null) }
+
     val backgroundOptions = listOf(
         SwatchOption("Surface", scheme.surfaceContainerHigh, scheme.onSurface),
         SwatchOption("Primary", scheme.primaryContainer, scheme.onPrimaryContainer),
@@ -129,29 +148,37 @@ fun WaveformScreen(
         SwatchOption("Tertiary", scheme.tertiaryContainer, scheme.onTertiaryContainer),
         SwatchOption("Contrast", scheme.inverseSurface, scheme.inverseOnSurface),
     )
-    val selectedBg = backgroundOptions[state.backgroundIndex.coerceIn(backgroundOptions.indices)]
+    val activeBg = if (state.backgroundIndex == backgroundOptions.size && state.customBackgroundColor != null) {
+        SwatchOption("Custom", state.customBackgroundColor, contentColorForSwatch(state.customBackgroundColor))
+    } else {
+        backgroundOptions[state.backgroundIndex.coerceIn(backgroundOptions.indices)]
+    }
 
     val waveColorOptions = listOf(
         SwatchOption("Primary", scheme.primary, scheme.onPrimary),
         SwatchOption("Secondary", scheme.secondary, scheme.onSecondary),
         SwatchOption("Tertiary", scheme.tertiary, scheme.onTertiary),
         SwatchOption("Accent", scheme.error, scheme.onError),
-        SwatchOption("Ink", selectedBg.content, selectedBg.container),
+        SwatchOption("Ink", activeBg.content, activeBg.container),
     )
-    val selectedWave = waveColorOptions[state.waveColorIndex.coerceIn(waveColorOptions.indices)]
+    val activeWave = if (state.waveColorIndex == waveColorOptions.size && state.customWaveColor != null) {
+        SwatchOption("Custom", state.customWaveColor, contentColorForSwatch(state.customWaveColor))
+    } else {
+        waveColorOptions[state.waveColorIndex.coerceIn(waveColorOptions.indices)]
+    }
 
     val stageBg by animateColorAsState(
-        targetValue = selectedBg.container,
+        targetValue = activeBg.container,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "stageBackground",
     )
     val stageContent by animateColorAsState(
-        targetValue = selectedBg.content,
+        targetValue = activeBg.content,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "stageContent",
     )
     val waveColor by animateColorAsState(
-        targetValue = selectedWave.container,
+        targetValue = activeWave.container,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "waveColor",
     )
@@ -160,6 +187,25 @@ fun WaveformScreen(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "stageHeight",
     )
+
+    pickerTarget?.let { target ->
+        val initial = when (target) {
+            PickerTarget.Background -> state.customBackgroundColor ?: activeBg.container
+            PickerTarget.Line -> state.customWaveColor ?: activeWave.container
+        }
+        ColorPickerDialog(
+            title = if (target == PickerTarget.Background) "Background color" else "Line color",
+            initialColor = initial,
+            onDismiss = { pickerTarget = null },
+            onConfirm = { picked ->
+                when (target) {
+                    PickerTarget.Background -> onSetCustomBackground(picked)
+                    PickerTarget.Line -> onSetCustomWaveColor(picked)
+                }
+                pickerTarget = null
+            },
+        )
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -330,14 +376,18 @@ fun WaveformScreen(
                         title = "Background",
                         options = backgroundOptions,
                         selectedIndex = state.backgroundIndex,
+                        customColor = state.customBackgroundColor,
                         onSelect = onSelectBackground,
+                        onOpenCustomPicker = { pickerTarget = PickerTarget.Background },
                     )
 
                     SwatchRow(
                         title = "Line color",
                         options = waveColorOptions,
                         selectedIndex = state.waveColorIndex,
+                        customColor = state.customWaveColor,
                         onSelect = onSelectWaveColor,
+                        onOpenCustomPicker = { pickerTarget = PickerTarget.Line },
                     )
 
                     SliderControl(
@@ -407,9 +457,9 @@ fun WaveformScreen(
                                 onClick = {
                                     onExportVideo(
                                         ResolvedStageColors(
-                                            background = selectedBg.container,
-                                            content = selectedBg.content,
-                                            wave = selectedWave.container,
+                                            background = activeBg.container,
+                                            content = activeBg.content,
+                                            wave = activeWave.container,
                                         ),
                                     )
                                 },
@@ -445,6 +495,120 @@ fun WaveformScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+@Composable
+private fun ColorPickerDialog(
+    title: String,
+    initialColor: Color,
+    onDismiss: () -> Unit,
+    onConfirm: (Color) -> Unit,
+) {
+    val initialHsv = remember(initialColor) {
+        FloatArray(3).also { AndroidColor.colorToHSV(initialColor.toArgb(), it) }
+    }
+    var hue by remember { mutableFloatStateOf(initialHsv[0]) }
+    var sat by remember { mutableFloatStateOf(initialHsv[1]) }
+    var value by remember { mutableFloatStateOf(initialHsv[2]) }
+    val previewColor = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
+    var hexText by remember(previewColor) {
+        mutableStateOf(String.format(Locale.US, "#%06X", previewColor.toArgb() and 0xFFFFFF))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(previewColor)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                ) {
+                    Text(
+                        text = hexText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentColorForSwatch(previewColor),
+                    )
+                }
+
+                OutlinedTextField(
+                    value = hexText,
+                    onValueChange = { raw ->
+                        hexText = raw.uppercase(Locale.ROOT)
+                        val clean = raw.trim().removePrefix("#")
+                        if (clean.length == 6) {
+                            runCatching { clean.toInt(16) or 0xFF000000.toInt() }.onSuccess { argb ->
+                                val hsv = FloatArray(3)
+                                AndroidColor.colorToHSV(argb, hsv)
+                                hue = hsv[0]
+                                sat = hsv[1]
+                                value = hsv[2]
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    label = { Text("HEX (#RRGGBB)") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Hue strip + slider
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Color.Red,
+                                    Color.Yellow,
+                                    Color.Green,
+                                    Color.Cyan,
+                                    Color.Blue,
+                                    Color.Magenta,
+                                    Color.Red,
+                                ),
+                            ),
+                        ),
+                )
+                Slider(
+                    value = hue,
+                    onValueChange = { hue = it },
+                    valueRange = 0f..360f,
+                )
+
+                Text("Saturation (${(sat * 100).roundToInt()}%)", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = sat,
+                    onValueChange = { sat = it },
+                    valueRange = 0f..1f,
+                )
+
+                Text("Brightness (${(value * 100).roundToInt()}%)", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = value,
+                    onValueChange = { value = it },
+                    valueRange = 0f..1f,
+                )
+            }
+        },
+        confirmButton = {
+            FilledTonalButton(onClick = { onConfirm(previewColor) }, shape = CircleShape) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 @Composable
@@ -693,7 +857,9 @@ private fun SwatchRow(
     title: String,
     options: List<SwatchOption>,
     selectedIndex: Int,
+    customColor: Color?,
     onSelect: (Int) -> Unit,
+    onOpenCustomPicker: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -702,7 +868,7 @@ private fun SwatchRow(
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             options.forEachIndexed { index, option ->
                 val selected = index == selectedIndex
@@ -722,7 +888,7 @@ private fun SwatchRow(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .scale(scale)
                         .clip(CircleShape)
                         .background(option.container)
@@ -735,10 +901,46 @@ private fun SwatchRow(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = null,
                             tint = option.content,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
+            }
+
+            // Custom HSV/Hex picker swatch
+            val customSelected = selectedIndex == options.size && customColor != null
+            val customBg = customColor ?: MaterialTheme.colorScheme.surfaceContainerHighest
+            val customTint = if (customColor != null) contentColorForSwatch(customColor) else MaterialTheme.colorScheme.onSurface
+            val customScale by animateFloatAsState(
+                targetValue = if (customSelected) 1.08f else 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+                label = "customSwatchScale",
+            )
+            val customBorder = if (customSelected) {
+                Brush.linearGradient(listOf(MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.onSurface))
+            } else {
+                Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red))
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .scale(customScale)
+                    .clip(CircleShape)
+                    .background(customBg)
+                    .border(width = 2.5.dp, brush = customBorder, shape = CircleShape)
+                    .clickable { onOpenCustomPicker() }
+                    .semantics { contentDescription = "$title: Custom color" },
+            ) {
+                Icon(
+                    imageVector = if (customSelected) Icons.Rounded.Check else Icons.Rounded.Palette,
+                    contentDescription = null,
+                    tint = customTint,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

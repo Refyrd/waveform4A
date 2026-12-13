@@ -1,6 +1,7 @@
 package dev.waveform4a.ui
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -40,12 +41,9 @@ internal fun computeWindowSpan(durationMs: Long): Float {
     return (2_400f / durationMs.toFloat()).coerceIn(0.015f, 0.35f)
 }
 
-internal fun computeVideoPixelSize(heightDp: Float, widthPx: Int = 1088): Pair<Int, Int> {
-    val safeHeight = heightDp.coerceIn(120f, 280f)
-    val rawH = ((safeHeight / 340f) * widthPx).roundToInt().coerceIn(384, 960)
-    // H.264 encoders require even dimensions (multiple of 16 is safest across chipsets).
-    val alignedH = ((rawH + 8) / 16) * 16
-    return widthPx to alignedH
+internal fun computeVideoPixelSize(heightDp: Float): Pair<Int, Int> {
+    val _unused = heightDp
+    return 1280 to 720
 }
 
 fun DrawScope.drawWaveform(
@@ -59,10 +57,13 @@ fun DrawScope.drawWaveform(
     waveColor: Color,
     strokePx: Float,
     contentPaddingPx: Float = 0f,
+    overrideSize: Size? = null,
+    topOffsetPx: Float = 0f,
 ) {
-    val drawWidth = (size.width - contentPaddingPx * 2f).coerceAtLeast(1f)
-    val drawHeight = (size.height - contentPaddingPx * 2f).coerceAtLeast(1f)
-    val centerY = size.height / 2f
+    val targetSize = overrideSize ?: size
+    val drawWidth = (targetSize.width - contentPaddingPx * 2f).coerceAtLeast(1f)
+    val drawHeight = (targetSize.height - contentPaddingPx * 2f).coerceAtLeast(1f)
+    val centerY = topOffsetPx + targetSize.height / 2f
     val maxHalfH = ((drawHeight - strokePx) * 0.48f).coerceAtLeast(strokePx)
     val startX = contentPaddingPx
     val endX = startX + drawWidth
