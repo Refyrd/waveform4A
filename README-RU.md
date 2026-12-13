@@ -49,3 +49,13 @@ cargo test
 ```powershell
 .\gradlew.bat testDebugUnitTest
 ```
+
+## Релиз через GitHub Actions
+
+Отправьте тег версии (`v*`) или запустите workflow **Release APK** вручную во вкладке Actions на GitHub, чтобы прогнать тесты и опубликовать `release` и `debug` APK в GitHub Releases:
+```powershell
+git tag v0.1.0
+git push origin main v0.1.0
+```
+
+При желании можно добавить секреты репозитория для релизной подписи (`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASS`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASS`); без них используется debug-подпись.

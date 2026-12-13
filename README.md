@@ -49,3 +49,13 @@ Run Kotlin JVM unit tests:
 ```powershell
 .\gradlew.bat testDebugUnitTest
 ```
+
+## GitHub Actions Release
+
+Push a version tag (`v*`) or run the **Release APK** workflow manually in GitHub Actions to run tests and publish `release` and `debug` APKs to GitHub Releases:
+```powershell
+git tag v0.1.0
+git push origin main v0.1.0
+```
+
+Optional repository secrets for custom release signing (`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASS`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASS`) fall back to debug signing when unset.
