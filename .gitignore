@@ -1,0 +1,26 @@
+# Agent workspace configuration
+.agents/
+
+# Gradle & Android build artifacts
+.gradle/
+build/
+app/build/
+local.properties
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Rust build artifacts
+rust/target/
+
+# IDE & OS files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Keystores
+*.jks
+*.keystore
