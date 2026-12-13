@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Soft M3 Expressive tonal aura behind the wave -->
+    <path
+        android:fillColor="#26D0BCFF"
+        android:pathData="M54,54m-29,0a29,29 0,1 1,58 0a29,29 0,1 1,-58 0" />
+
+    <!-- Secondary M3 tertiary echo wave -->
+    <path
+        android:pathData="M24,54 C29,54 31,45 36,45 C41,45 43,66 48,66 C53,66 55,39 60,39 C65,39 67,63 72,63 C77,63 79,54 84,54"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FFEFB8C8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.2" />
+
+    <!-- Primary crisp M3 Expressive sound wave -->
+    <path
+        android:pathData="M24,54 C29,54 31,42 36,42 C41,42 43,70 48,70 C53,70 55,34 60,34 C65,34 67,66 72,66 C77,66 79,54 84,54"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.8">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:endX="84"
+                android:endY="54"
+                android:startX="24"
+                android:startY="54"
+                android:type="linear">
+                <item
+                    android:color="#FFD0BCFF"
+                    android:offset="0.0" />
+                <item
+                    android:color="#FFF7F2FF"
+                    android:offset="0.52" />
+                <item
+                    android:color="#FFEFB8C8"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
