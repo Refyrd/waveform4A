@@ -1,6 +1,9 @@
 # Agent workspace configuration
 .agents/
 
+# Local portable toolchain (if bootstrapped via setup)
+.tools/
+
 # Gradle & Android build artifacts
 .gradle/
 build/

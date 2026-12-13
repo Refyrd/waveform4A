@@ -1,8 +1,9 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.File
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -12,12 +13,27 @@ val rustJniLibsDir = layout.buildDirectory.dir("rustJniLibs")
 val buildRustLibs by tasks.registering(Exec::class) {
     workingDir(rustDir)
     val isWindows = System.getProperty("os.name").lowercase().contains("windows")
-    val homeCargo = File(System.getProperty("user.home"), ".cargo/bin/cargo${if (isWindows) ".exe" else ""}")
-    val cargoBin = if (homeCargo.exists()) homeCargo.absolutePath else "cargo"
+    val exeSuffix = if (isWindows) ".exe" else ""
+    val localTools = rootProject.file(".tools")
+    val localCargo = File(localTools, "cargo/bin/cargo$exeSuffix")
+    val homeCargo = File(System.getProperty("user.home"), ".cargo/bin/cargo$exeSuffix")
+    val cargoBin = when {
+        localCargo.exists() -> localCargo.absolutePath
+        homeCargo.exists() -> homeCargo.absolutePath
+        else -> "cargo"
+    }
 
     doFirst {
-        val ndkDir = android.ndkDirectory
-        environment("ANDROID_NDK_HOME", ndkDir.absolutePath)
+        val ndkHome = resolveNdkDir()
+        environment("ANDROID_NDK_HOME", ndkHome.absolutePath)
+        if (localCargo.exists()) {
+            val cargoHome = File(localTools, "cargo")
+            val rustupHome = File(localTools, "rustup")
+            val binDir = File(cargoHome, "bin").absolutePath
+            environment("CARGO_HOME", cargoHome.absolutePath)
+            environment("RUSTUP_HOME", rustupHome.absolutePath)
+            environment("PATH", "$binDir${File.pathSeparator}${System.getenv("PATH") ?: ""}")
+        }
     }
 
     commandLine(
@@ -30,9 +46,32 @@ val buildRustLibs by tasks.registering(Exec::class) {
     )
 }
 
+fun resolveNdkDir(): File {
+    System.getenv("ANDROID_NDK_HOME")?.let { File(it) }?.takeIf { it.isDirectory }?.let { return it }
+    val localProps = rootProject.file("local.properties")
+    val sdkFromProps = if (localProps.exists()) {
+        Properties().apply { localProps.inputStream().use(::load) }.getProperty("sdk.dir")
+    } else null
+    val sdkDir = listOfNotNull(
+        sdkFromProps,
+        System.getenv("ANDROID_HOME"),
+        System.getenv("ANDROID_SDK_ROOT"),
+        rootProject.file(".tools/android-sdk").absolutePath,
+    ).map(::File).firstOrNull { it.isDirectory }
+        ?: error("Android SDK directory not found; set ANDROID_HOME or sdk.dir in local.properties")
+
+    val ndkRoot = File(sdkDir, "ndk")
+    return ndkRoot.listFiles()?.filter { it.isDirectory }?.maxByOrNull { it.name }
+        ?: error("Android NDK not found under ${ndkRoot.absolutePath}")
+}
+
 android {
     namespace = "dev.waveform4a"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.waveform4a"
@@ -62,16 +101,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
 
     sourceSets.getByName("main") {
-        jniLibs.srcDir(rustJniLibsDir)
+        jniLibs.directories.add(rustJniLibsDir.get().asFile.absolutePath)
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
