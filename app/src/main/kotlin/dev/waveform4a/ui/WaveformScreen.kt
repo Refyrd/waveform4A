@@ -28,14 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AudioFile
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
@@ -106,7 +98,6 @@ data class WaveformUiState(
 
 data class ResolvedStageColors(
     val background: Color,
-    val content: Color,
     val wave: Color,
 )
 
@@ -226,7 +217,7 @@ fun WaveformScreen(
                         modifier = Modifier.padding(end = 12.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.AudioFile,
+                            imageVector = AppIcons.AudioFile,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -359,7 +350,7 @@ fun WaveformScreen(
                                     leadingIcon = if (selected) {
                                         {
                                             Icon(
-                                                imageVector = Icons.Rounded.Check,
+                                                imageVector = AppIcons.Check,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                             )
@@ -443,7 +434,7 @@ fun WaveformScreen(
                                 leadingIcon = if (state.exportWithBackground) {
                                     {
                                         Icon(
-                                            imageVector = Icons.Rounded.Check,
+                                            imageVector = AppIcons.Check,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -458,7 +449,6 @@ fun WaveformScreen(
                                     onExportVideo(
                                         ResolvedStageColors(
                                             background = activeBg.container,
-                                            content = activeBg.content,
                                             wave = activeWave.container,
                                         ),
                                     )
@@ -467,7 +457,7 @@ fun WaveformScreen(
                                 shape = CircleShape,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Movie,
+                                    imageVector = AppIcons.Movie,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -511,8 +501,13 @@ private fun ColorPickerDialog(
     var sat by remember { mutableFloatStateOf(initialHsv[1]) }
     var value by remember { mutableFloatStateOf(initialHsv[2]) }
     val previewColor = Color(AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)))
-    var hexText by remember(previewColor) {
+    var hexText by remember {
         mutableStateOf(String.format(Locale.US, "#%06X", previewColor.toArgb() and 0xFFFFFF))
+    }
+
+    fun syncHexFromHsv() {
+        val rgb = AndroidColor.HSVToColor(floatArrayOf(hue, sat, value)) and 0xFFFFFF
+        hexText = String.format(Locale.US, "#%06X", rgb)
     }
 
     AlertDialog(
@@ -531,7 +526,7 @@ private fun ColorPickerDialog(
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
                 ) {
                     Text(
-                        text = hexText,
+                        text = String.format(Locale.US, "#%06X", previewColor.toArgb() and 0xFFFFFF),
                         style = MaterialTheme.typography.titleMedium,
                         color = contentColorForSwatch(previewColor),
                     )
@@ -579,21 +574,30 @@ private fun ColorPickerDialog(
                 )
                 Slider(
                     value = hue,
-                    onValueChange = { hue = it },
+                    onValueChange = {
+                        hue = it
+                        syncHexFromHsv()
+                    },
                     valueRange = 0f..360f,
                 )
 
                 Text("Saturation (${(sat * 100).roundToInt()}%)", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = sat,
-                    onValueChange = { sat = it },
+                    onValueChange = {
+                        sat = it
+                        syncHexFromHsv()
+                    },
                     valueRange = 0f..1f,
                 )
 
                 Text("Brightness (${(value * 100).roundToInt()}%)", style = MaterialTheme.typography.labelLarge)
                 Slider(
                     value = value,
-                    onValueChange = { value = it },
+                    onValueChange = {
+                        value = it
+                        syncHexFromHsv()
+                    },
                     valueRange = 0f..1f,
                 )
             }
@@ -680,7 +684,7 @@ private fun TrackHeader(
             )
         }
         Icon(
-            imageVector = Icons.Rounded.GraphicEq,
+            imageVector = AppIcons.GraphicEq,
             contentDescription = null,
             tint = contentColor.copy(alpha = 0.75f),
             modifier = Modifier
@@ -717,7 +721,7 @@ private fun EmptyWaveformState(
             onClick = onPickTrack,
             shape = CircleShape,
         ) {
-            Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(AppIcons.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Choose audio file")
         }
@@ -816,7 +820,7 @@ private fun PlaybackStrip(
         ) {
             AnimatedContent(targetState = isPlaying, label = "playPauseIcon") { playing ->
                 Icon(
-                    imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (playing) AppIcons.Pause else AppIcons.PlayArrow,
                     contentDescription = if (playing) "Pause" else "Play",
                 )
             }
@@ -898,7 +902,7 @@ private fun SwatchRow(
                 ) {
                     if (selected) {
                         Icon(
-                            imageVector = Icons.Rounded.Check,
+                            imageVector = AppIcons.Check,
                             contentDescription = null,
                             tint = option.content,
                             modifier = Modifier.size(18.dp),
@@ -936,7 +940,7 @@ private fun SwatchRow(
                     .semantics { contentDescription = "$title: Custom color" },
             ) {
                 Icon(
-                    imageVector = if (customSelected) Icons.Rounded.Check else Icons.Rounded.Palette,
+                    imageVector = if (customSelected) AppIcons.Check else AppIcons.Palette,
                     contentDescription = null,
                     tint = customTint,
                     modifier = Modifier.size(18.dp),

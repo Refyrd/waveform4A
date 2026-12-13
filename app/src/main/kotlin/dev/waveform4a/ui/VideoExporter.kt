@@ -56,6 +56,7 @@ suspend fun exportWaveformVideoToFile(
     intensity: Float,
     smoothness: Float,
     onProgress: (Float) -> Unit,
+    testOutputFile: File? = null,
 ): String = withContext(Dispatchers.IO) {
     val safeDurationMs = durationMs.coerceAtLeast(1_000L)
     val (widthPx, heightPx) = computeVideoPixelSize(heightDp)
@@ -63,7 +64,8 @@ suspend fun exportWaveformVideoToFile(
     val totalFrames = max(1, ((safeDurationMs / 1000.0) * fps).roundToInt())
     val stageWidthDp = 340f
     val scaleFactor = widthPx / stageWidthDp
-    val stageHeightPx = (heightDp.coerceIn(120f, 280f) * scaleFactor).coerceAtMost(heightPx.toFloat())
+    val clampedHeight = heightDp.coerceIn(120f, 280f)
+    val stageHeightPx = 320f + ((clampedHeight - 120f) / 160f) * 360f
     val stageTopPx = (heightPx - stageHeightPx) * 0.5f
     val strokePx = lineThicknessDp * scaleFactor
     val padPx = 22f * scaleFactor
@@ -241,7 +243,12 @@ suspend fun exportWaveformVideoToFile(
         }
 
         verifyReadableVideo(tempVideoFile)
-        saveVideoOutput(context, tempVideoFile, fileName, fallbackOutputUri)
+        if (testOutputFile != null) {
+            tempVideoFile.copyTo(testOutputFile, overwrite = true)
+            testOutputFile.absolutePath
+        } else {
+            saveVideoOutput(context, tempVideoFile, fileName, fallbackOutputUri)
+        }
     } finally {
         tempAudioFile.delete()
         tempVideoFile.delete()
@@ -340,7 +347,7 @@ private fun prepareAacAudio(context: Context, audioUri: Uri, tempM4a: File): Pre
     val srcFormat = srcExtractor.getTrackFormat(trackIdx)
     val srcMime = srcFormat.getString(MediaFormat.KEY_MIME) ?: ""
 
-    if (srcMime == MediaFormat.MIMETYPE_AUDIO_AAC) {
+    if (srcMime == MediaFormat.MIMETYPE_AUDIO_AAC && srcFormat.containsKey("csd-0")) {
         return PreparedAudio(srcExtractor, srcFormat)
     }
 
@@ -420,7 +427,11 @@ private fun prepareAacAudio(context: Context, audioUri: Uri, tempM4a: File): Pre
                 }
             }
 
-            val enc = encoder ?: continue
+            val enc = encoder ?: if (decoderDone) {
+                return null
+            } else {
+                continue
+            }
             if (!encoderInputDone && (pcmOffset < pendingPcm.size || decoderDone)) {
                 val encInIdx = enc.dequeueInputBuffer(5_000L)
                 if (encInIdx >= 0) {

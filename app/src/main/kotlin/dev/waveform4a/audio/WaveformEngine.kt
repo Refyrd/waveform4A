@@ -67,20 +67,6 @@ object WaveformEngine {
         )
     }
 
-    fun resampleBars(bars: List<Float>, targetCount: Int): List<Float> {
-        if (bars.isEmpty() || targetCount <= 0) return emptyList()
-        if (bars.size == targetCount) return bars
-        return List(targetCount) { i ->
-            val start = (i * bars.size) / targetCount
-            val end = (((i + 1) * bars.size) / targetCount).coerceAtLeast(start + 1).coerceAtMost(bars.size)
-            var peak = 0f
-            for (j in start until end) {
-                if (bars[j] > peak) peak = bars[j]
-            }
-            peak.coerceIn(0f, 1f)
-        }
-    }
-
     fun formatDuration(ms: Long): String {
         val totalSeconds = (ms.coerceAtLeast(0L) / 1000L)
         val minutes = totalSeconds / 60L
@@ -111,9 +97,6 @@ class TrackPlayer(
 ) {
     private var player: MediaPlayer? = null
     private var prepared = false
-
-    val isPlaying: Boolean
-        get() = prepared && (player?.isPlaying == true)
 
     fun load(context: Context, uri: Uri) {
         release()
@@ -151,14 +134,6 @@ class TrackPlayer(
         val dur = mp.duration.takeIf { it > 0 } ?: return
         val target = (fraction.coerceIn(0f, 1f) * dur).toInt()
         mp.seekTo(target)
-    }
-
-    fun currentFraction(): Float {
-        val mp = player ?: return 0f
-        if (!prepared) return 0f
-        val dur = mp.duration
-        if (dur <= 0) return 0f
-        return (mp.currentPosition.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
     }
 
     fun currentPositionMs(): Long {

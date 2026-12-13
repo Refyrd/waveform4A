@@ -192,6 +192,7 @@ pub fn parse_media_source(
 
     let mut acc = EnvelopeAccumulator::new(channels as usize);
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
+    let mut last_spec = None;
 
     loop {
         let packet = match format.next_packet() {
@@ -200,6 +201,7 @@ pub fn parse_media_source(
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 sample_buf = None;
+                last_spec = None;
                 continue;
             }
             Err(SymphoniaError::IoError(_)) => break,
@@ -216,6 +218,7 @@ pub fn parse_media_source(
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 sample_buf = None;
+                last_spec = None;
                 continue;
             }
             Err(e) => return Err(format!("Decode error: {e}")),
@@ -227,10 +230,11 @@ pub fn parse_media_source(
 
         let needs_new_buf = match &sample_buf {
             None => true,
-            Some(buf) => buf.capacity() < decoded.capacity() * channels as usize,
+            Some(buf) => last_spec != Some(spec) || buf.capacity() < decoded.capacity() * channels as usize,
         };
         if needs_new_buf {
             sample_buf = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
+            last_spec = Some(spec);
         }
 
         let buf = sample_buf.as_mut().expect("sample buffer initialized");

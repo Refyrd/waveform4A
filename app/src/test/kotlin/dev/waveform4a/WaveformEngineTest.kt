@@ -23,13 +23,6 @@ class WaveformEngineTest {
     }
 
     @Test
-    fun resamplesBarsPreservingPeaks() {
-        val bars = listOf(0.1f, 0.9f, 0.2f, 0.4f)
-        assertEquals(listOf(0.9f, 0.4f), WaveformEngine.resampleBars(bars, 2))
-        assertEquals(emptyList<Float>(), WaveformEngine.resampleBars(emptyList(), 10))
-    }
-
-    @Test
     fun formatsDurationAsMinutesAndSeconds() {
         assertEquals("00:00", WaveformEngine.formatDuration(0L))
         assertEquals("03:45", WaveformEngine.formatDuration(225_000L))
