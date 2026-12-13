@@ -1,6 +1,7 @@
 package dev.waveform4a
 
 import dev.waveform4a.audio.WaveformEngine
+import dev.waveform4a.ui.computeReactiveAmplitude
 import dev.waveform4a.ui.computeVideoPixelSize
 import dev.waveform4a.ui.computeWindowSpan
 import dev.waveform4a.ui.sampleInterpolated
@@ -46,5 +47,15 @@ class WaveformEngineTest {
         val (w, h) = computeVideoPixelSize(200f)
         assertEquals(1280, w)
         assertEquals(720, h)
+    }
+
+    @Test
+    fun intensityBoostsTransientReactionWithoutExceedingBounds() {
+        val bars = MutableList(40) { 0.25f }.apply { this[20] = 0.70f }
+        val calmReaction = computeReactiveAmplitude(bars, 0.5f, smoothRadius = 0, intensity = 0.4f)
+        val strongReaction = computeReactiveAmplitude(bars, 0.5f, smoothRadius = 0, intensity = 2.4f)
+        assertTrue(strongReaction > calmReaction)
+        assertTrue(strongReaction <= 1.0f)
+        assertEquals(0f, computeReactiveAmplitude(listOf(0f, 0f), 0.5f, smoothRadius = 0, intensity = 2.4f), 1e-5f)
     }
 }
