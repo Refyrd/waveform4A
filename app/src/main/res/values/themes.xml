@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Waveform4A" parent="android:Theme.Material.NoActionBar" />
+</resources>
