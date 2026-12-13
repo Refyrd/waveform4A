@@ -266,48 +266,47 @@ pub extern "system" fn Java_dev_waveform4a_audio_WaveformEngine_nativeParseFd<'l
     ext_hint: JString<'local>,
     bar_count: jint,
 ) -> jfloatArray {
-    if fd < 0 {
-        return throw_illegal_arg(&mut env, "Invalid file descriptor");
+    #[cfg(not(unix))]
+    {
+        let _ = (fd, ext_hint, bar_count);
+        throw_illegal_arg(&mut env, "Raw file descriptors require Unix/Android")
     }
-    let bars_len = (bar_count as usize).clamp(16, 512);
-    let hint = env
-        .get_string(&ext_hint)
-        .ok()
-        .and_then(|s| s.to_str().ok().map(str::to_owned));
 
     #[cfg(unix)]
-    let source: Box<dyn MediaSource> = {
+    {
         use std::os::fd::FromRawFd;
+
+        if fd < 0 {
+            return throw_illegal_arg(&mut env, "Invalid file descriptor");
+        }
+        let bars_len = (bar_count as usize).clamp(16, 512);
+        let hint = env
+            .get_string(&ext_hint)
+            .ok()
+            .and_then(|s| s.to_str().ok().map(str::to_owned));
+
         // Safety: Android's ParcelFileDescriptor.detachFd() transfers sole fd ownership to Rust.
         let file = unsafe { std::fs::File::from_raw_fd(fd) };
-        Box::new(file)
-    };
+        let parsed = match parse_media_source(Box::new(file), hint.as_deref(), bars_len) {
+            Ok(p) => p,
+            Err(e) => return throw_illegal_arg(&mut env, &e),
+        };
 
-    #[cfg(not(unix))]
-    let source: Box<dyn MediaSource> = {
-        let _ = fd;
-        return throw_illegal_arg(&mut env, "Raw file descriptors require Unix/Android");
-    };
+        let mut packed = Vec::with_capacity(3 + parsed.bars.len());
+        packed.push(parsed.duration_ms as f32);
+        packed.push(parsed.sample_rate as f32);
+        packed.push(parsed.channels as f32);
+        packed.extend_from_slice(&parsed.bars);
 
-    let parsed = match parse_media_source(source, hint.as_deref(), bars_len) {
-        Ok(p) => p,
-        Err(e) => return throw_illegal_arg(&mut env, &e),
-    };
-
-    let mut packed = Vec::with_capacity(3 + parsed.bars.len());
-    packed.push(parsed.duration_ms as f32);
-    packed.push(parsed.sample_rate as f32);
-    packed.push(parsed.channels as f32);
-    packed.extend_from_slice(&parsed.bars);
-
-    let out = match env.new_float_array(packed.len() as i32) {
-        Ok(arr) => arr,
-        Err(e) => return throw_illegal_arg(&mut env, &format!("JNI alloc failed: {e}")),
-    };
-    if let Err(e) = env.set_float_array_region(&out, 0, &packed) {
-        return throw_illegal_arg(&mut env, &format!("JNI write failed: {e}"));
+        let out = match env.new_float_array(packed.len() as i32) {
+            Ok(arr) => arr,
+            Err(e) => return throw_illegal_arg(&mut env, &format!("JNI alloc failed: {e}")),
+        };
+        if let Err(e) = env.set_float_array_region(&out, 0, &packed) {
+            return throw_illegal_arg(&mut env, &format!("JNI write failed: {e}"));
+        }
+        out.into_raw()
     }
-    out.into_raw()
 }
 
 #[cfg(test)]
