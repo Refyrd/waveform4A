@@ -2,16 +2,10 @@ package dev.waveform4a.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,8 +15,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,8 +30,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ButtonDefaults
@@ -79,7 +71,6 @@ import androidx.compose.ui.unit.dp
 import dev.waveform4a.audio.ParsedTrack
 import dev.waveform4a.audio.WaveformEngine
 import java.util.Locale
-import kotlin.math.PI
 import kotlin.math.roundToInt
 
 data class WaveformUiState(
@@ -87,13 +78,16 @@ data class WaveformUiState(
     val isParsing: Boolean = false,
     val isPlaying: Boolean = false,
     val isExporting: Boolean = false,
+    val exportProgress: Float = 0f,
     val progress: Float = 0f,
     val positionMs: Long = 0L,
-    val animationStyle: WaveAnimationStyle = WaveAnimationStyle.Equalizer,
+    val animationStyle: WaveAnimationStyle = WaveAnimationStyle.Wave,
     val backgroundIndex: Int = 0,
     val waveColorIndex: Int = 0,
     val lineThicknessDp: Float = 6f,
     val heightDp: Float = 200f,
+    val intensity: Float = 1.2f,
+    val smoothness: Float = 0.35f,
     val exportWithBackground: Boolean = true,
 )
 
@@ -109,11 +103,7 @@ private data class SwatchOption(
     val content: Color,
 )
 
-@OptIn(
-    ExperimentalMaterial3Api::class,
-    ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalLayoutApi::class,
-)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun WaveformScreen(
     state: WaveformUiState,
@@ -121,13 +111,15 @@ fun WaveformScreen(
     onPickTrack: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Float) -> Unit,
-    onSelectAnimation: (WaveAnimationStyle) -> Unit,
+    onSelectStyle: (WaveAnimationStyle) -> Unit,
     onSelectBackground: (Int) -> Unit,
     onSelectWaveColor: (Int) -> Unit,
     onChangeLineThickness: (Float) -> Unit,
     onChangeHeight: (Float) -> Unit,
+    onChangeIntensity: (Float) -> Unit,
+    onChangeSmoothness: (Float) -> Unit,
     onToggleExportBackground: (Boolean) -> Unit,
-    onExportPng: (ResolvedStageColors) -> Unit,
+    onExportVideo: (ResolvedStageColors) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val backgroundOptions = listOf(
@@ -262,10 +254,13 @@ fun WaveformScreen(
                             }
 
                             else -> {
-                                MaterialEqualizerCanvas(
+                                LiveWaveformCanvas(
                                     bars = state.track.bars,
+                                    durationMs = state.track.durationMs,
                                     progress = state.progress,
                                     isPlaying = state.isPlaying,
+                                    intensity = state.intensity,
+                                    smoothness = state.smoothness,
                                     style = state.animationStyle,
                                     waveColor = waveColor,
                                     lineThicknessDp = state.lineThicknessDp,
@@ -290,7 +285,7 @@ fun WaveformScreen(
                 }
             }
 
-            // Material 3 Expressive Style Controls
+            // Material 3 Expressive Style & Physics Controls
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = scheme.surfaceContainerLow,
@@ -304,18 +299,15 @@ fun WaveformScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Animation",
+                            text = "Style",
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             WaveAnimationStyle.entries.forEach { styleOption ->
                                 val selected = state.animationStyle == styleOption
                                 FilterChip(
                                     selected = selected,
-                                    onClick = { onSelectAnimation(styleOption) },
+                                    onClick = { onSelectStyle(styleOption) },
                                     shape = CircleShape,
                                     label = { Text(styleOption.label) },
                                     leadingIcon = if (selected) {
@@ -364,9 +356,25 @@ fun WaveformScreen(
                         onValueChange = onChangeHeight,
                     )
 
+                    SliderControl(
+                        title = "Intensity",
+                        badgeText = String.format(Locale.US, "%.1fx", state.intensity),
+                        value = state.intensity,
+                        valueRange = 0.3f..2.5f,
+                        onValueChange = onChangeIntensity,
+                    )
+
+                    SliderControl(
+                        title = "Smoothness",
+                        badgeText = "${(state.smoothness * 100f).roundToInt()}%",
+                        value = state.smoothness,
+                        valueRange = 0f..1f,
+                        onValueChange = onChangeSmoothness,
+                    )
+
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Export PNG",
+                            text = "Export Video (MP4)",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Row(
@@ -377,9 +385,10 @@ fun WaveformScreen(
                             FilterChip(
                                 selected = state.exportWithBackground,
                                 onClick = { onToggleExportBackground(!state.exportWithBackground) },
+                                enabled = !state.isExporting,
                                 shape = CircleShape,
                                 label = {
-                                    Text(if (state.exportWithBackground) "With background" else "Transparent")
+                                    Text(if (state.exportWithBackground) "M3 background" else "Black background")
                                 },
                                 leadingIcon = if (state.exportWithBackground) {
                                     {
@@ -396,7 +405,7 @@ fun WaveformScreen(
                             Spacer(Modifier.weight(1f))
                             FilledTonalButton(
                                 onClick = {
-                                    onExportPng(
+                                    onExportVideo(
                                         ResolvedStageColors(
                                             background = selectedBg.container,
                                             content = selectedBg.content,
@@ -408,13 +417,26 @@ fun WaveformScreen(
                                 shape = CircleShape,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Download,
+                                    imageVector = Icons.Rounded.Movie,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (state.isExporting) "Saving..." else "Export")
+                                Text(
+                                    if (state.isExporting) {
+                                        "${(state.exportProgress * 100f).roundToInt()}%"
+                                    } else {
+                                        "Export MP4"
+                                    },
+                                )
                             }
+                        }
+
+                        if (state.isExporting) {
+                            LinearWavyProgressIndicator(
+                                progress = { state.exportProgress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
@@ -518,21 +540,14 @@ private fun EmptyWaveformState(
                 .fillMaxWidth(0.7f)
                 .height(64.dp),
         ) {
-            val preview = listOf(0.25f, 0.55f, 0.9f, 0.45f, 0.75f, 1f, 0.6f, 0.35f, 0.8f, 0.5f, 0.3f)
-            val step = size.width / preview.size
-            val stroke = 6.dp.toPx()
             val centerY = size.height / 2f
-            preview.forEachIndexed { idx, amp ->
-                val x = step * (idx + 0.5f)
-                val halfH = (size.height * 0.42f) * amp
-                drawLine(
-                    color = waveColor.copy(alpha = 0.42f),
-                    start = Offset(x, centerY - halfH),
-                    end = Offset(x, centerY + halfH),
-                    strokeWidth = stroke,
-                    cap = StrokeCap.Round,
-                )
-            }
+            drawLine(
+                color = waveColor.copy(alpha = 0.42f),
+                start = Offset(0f, centerY),
+                end = Offset(size.width, centerY),
+                strokeWidth = 6.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
         }
         FilledTonalButton(
             onClick = onPickTrack,
@@ -546,10 +561,13 @@ private fun EmptyWaveformState(
 }
 
 @Composable
-private fun MaterialEqualizerCanvas(
+private fun LiveWaveformCanvas(
     bars: List<Float>,
+    durationMs: Long,
     progress: Float,
     isPlaying: Boolean,
+    intensity: Float,
+    smoothness: Float,
     style: WaveAnimationStyle,
     waveColor: Color,
     lineThicknessDp: Float,
@@ -557,34 +575,20 @@ private fun MaterialEqualizerCanvas(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val targetPower = if (isPlaying) sampleLocalLoudness(bars, progress) else 0f
-    val reactivePower by animateFloatAsState(
-        targetValue = targetPower,
+    val localSound = if (isPlaying) sampleInterpolated(bars, progress, smoothRadius = 1) else 0f
+    val targetEnvelope = if (isPlaying && localSound > 0.008f) 1f else 0f
+    val activeEnvelope by animateFloatAsState(
+        targetValue = targetEnvelope,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMedium,
         ),
-        label = "reactivePower",
+        label = "activeEnvelope",
     )
-    val phase = if (isPlaying && style != WaveAnimationStyle.Equalizer) {
-        val transition = rememberInfiniteTransition(label = "eqPulse")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = (2f * PI).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-            label = "eqPhase",
-        )
-        value
-    } else {
-        0f
-    }
 
     Canvas(
         modifier = modifier
-            .semantics { contentDescription = "Audio waveform equalizer" }
+            .semantics { contentDescription = "Audio waveform" }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
@@ -601,8 +605,10 @@ private fun MaterialEqualizerCanvas(
         drawWaveform(
             bars = bars,
             progress = progress,
-            reactivePower = reactivePower,
-            phase = phase,
+            durationMs = durationMs,
+            activeEnvelope = activeEnvelope,
+            intensity = intensity,
+            smoothness = smoothness,
             style = style,
             waveColor = waveColor,
             strokePx = strokePx,

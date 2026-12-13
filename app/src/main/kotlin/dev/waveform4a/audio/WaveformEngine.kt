@@ -31,7 +31,7 @@ object WaveformEngine {
     suspend fun parseUri(
         context: Context,
         uri: Uri,
-        barCount: Int = 96,
+        barCount: Int = 2048,
     ): ParsedTrack = withContext(Dispatchers.IO) {
         NativeLoader.ensureLoaded()
         val displayName = queryDisplayName(context, uri) ?: "Audio track"

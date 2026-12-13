@@ -9,7 +9,7 @@ Android-приложение для визуализации waveform аудио
 ## Архитектура
 
 - `rust/` - Нативная библиотека на Rust (`waveform4a`) на базе `symphonia` и `jni`. Читает файловый дескриптор Android за один потоковый проход с ограниченным потреблением памяти и возвращает нормализованные значения амплитуды и метаданные трека.
-- `app/` - Интерфейс на Kotlin и Jetpack Compose с использованием `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator` и Canvas-визуализации с 4 режимами анимации (включая отклик на громкость), настройкой фона, цвета, толщины линии, высоты, воспроизведением через `MediaPlayer` и экспортом в PNG (с фоном или прозрачным фоном).
+- `app/` - Интерфейс на Kotlin и Jetpack Compose с использованием `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator`, живой Canvas-визуализации по реальному скользящему окну аудио (`Wave` и `Bars`, плоская линия в тишине/на паузе), настройкой фона, цвета, толщины линии, высоты, силы и плавности колебаний, воспроизведением через `MediaPlayer` и экспортом видео в MP4 со звуком (`MediaCodec` + `MediaMuxer`).
 
 ## Поддерживаемые форматы
 

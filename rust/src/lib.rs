@@ -279,7 +279,7 @@ pub extern "system" fn Java_dev_waveform4a_audio_WaveformEngine_nativeParseFd<'l
         if fd < 0 {
             return throw_illegal_arg(&mut env, "Invalid file descriptor");
         }
-        let bars_len = (bar_count as usize).clamp(16, 512);
+        let bars_len = (bar_count as usize).clamp(16, 4096);
         let hint = env
             .get_string(&ext_hint)
             .ok()
