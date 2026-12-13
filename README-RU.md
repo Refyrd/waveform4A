@@ -1,0 +1,44 @@
+# waveform4A
+
+Android-приложение для визуализации waveform аудио на Rust и Kotlin в стиле Material 3 Expressive.
+
+## Обзор
+
+Приложение открывает локальные аудиотреки через системный выбор файлов Android, декодирует их в Rust с помощью Symphonia и рисует интерактивный эквалайзер-waveform в стиле Material 3 Expressive с настройкой фона, цвета и толщины линии.
+
+## Архитектура
+
+- `rust/` - Нативная библиотека на Rust (`waveform4a`) на базе `symphonia` и `jni`. Читает файловый дескриптор Android за один потоковый проход с ограниченным потреблением памяти и возвращает нормализованные значения амплитуды и метаданные трека.
+- `app/` - Интерфейс на Kotlin и Jetpack Compose с использованием `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator` и Canvas-эквалайзера со скругленными линиями в стиле Material, перемоткой касанием и воспроизведением через `MediaPlayer`.
+
+## Поддерживаемые форматы
+
+MP3, FLAC, WAV, OGG (Vorbis), M4A (AAC / ALAC).
+
+## Требования (Windows / Linux / macOS)
+
+1. Android SDK (compileSdk 37) и Android NDK
+2. JDK 17 или новее
+3. Rust toolchain с `cargo-ndk` и целями Android:
+   ```powershell
+   cargo install cargo-ndk
+   rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+   ```
+
+## Сборка и тестирование
+
+Запуск модульных тестов Rust:
+```powershell
+cd rust
+cargo test
+```
+
+Сборка debug APK (после открытия в Android Studio или генерации Gradle wrapper; Gradle автоматически запускает `cargo ndk` через задачу `buildRustLibs`):
+```powershell
+.\gradlew.bat assembleDebug
+```
+
+Запуск JVM-тестов Kotlin:
+```powershell
+.\gradlew.bat testDebugUnitTest
+```
