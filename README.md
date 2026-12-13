@@ -9,7 +9,7 @@ The application opens local audio tracks via the Android document picker, decode
 ## Architecture
 
 - `rust/` - Native Rust library (`waveform4a`) using `symphonia` and `jni`. Reads an Android file descriptor in a single streaming pass with bounded memory and outputs normalized peak/RMS bars plus track metadata.
-- `app/` - Kotlin and Jetpack Compose UI using `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator`, and a Material-styled rounded-cap `Canvas` equalizer with tap/drag scrubbing and playback via `MediaPlayer`.
+- `app/` - Kotlin and Jetpack Compose UI using `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator`, and a Material-styled `Canvas` waveform with 4 loudness-reactive animation styles, customizable background, line color, line thickness, height, playback via `MediaPlayer`, and PNG export (with or without background).
 
 ## Supported Audio Formats
 

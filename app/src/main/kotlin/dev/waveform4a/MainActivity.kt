@@ -18,8 +18,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import dev.waveform4a.audio.TrackPlayer
 import dev.waveform4a.audio.WaveformEngine
+import dev.waveform4a.ui.ResolvedStageColors
 import dev.waveform4a.ui.WaveformScreen
 import dev.waveform4a.ui.WaveformUiState
+import dev.waveform4a.ui.exportWaveformPng
 import dev.waveform4a.ui.theme.WaveformTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -35,6 +37,7 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val snackbarHostState = remember { SnackbarHostState() }
                 var uiState by remember { mutableStateOf(WaveformUiState()) }
+                var pendingExportColors by remember { mutableStateOf<ResolvedStageColors?>(null) }
 
                 val player = remember {
                     TrackPlayer(
@@ -48,7 +51,6 @@ class MainActivity : ComponentActivity() {
                     onDispose { player.release() }
                 }
 
-                // Poll playback position at ~30 fps only while playing.
                 LaunchedEffect(uiState.isPlaying) {
                     while (uiState.isPlaying) {
                         uiState = uiState.copy(
@@ -92,6 +94,39 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                val exportPngLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.CreateDocument("image/png"),
+                ) { uri: Uri? ->
+                    val track = uiState.track
+                    val colors = pendingExportColors
+                    pendingExportColors = null
+                    if (uri == null || track == null || colors == null) return@rememberLauncherForActivityResult
+
+                    scope.launch {
+                        uiState = uiState.copy(isExporting = true)
+                        runCatching {
+                            exportWaveformPng(
+                                context = context,
+                                outputUri = uri,
+                                bars = track.bars,
+                                progress = uiState.progress,
+                                style = uiState.animationStyle,
+                                waveColor = colors.wave,
+                                backgroundColor = colors.background,
+                                includeBackground = uiState.exportWithBackground,
+                                lineThicknessDp = uiState.lineThicknessDp,
+                                heightDp = uiState.heightDp,
+                            )
+                        }.onSuccess {
+                            uiState = uiState.copy(isExporting = false)
+                            snackbarHostState.showSnackbar("Waveform PNG exported")
+                        }.onFailure { err ->
+                            uiState = uiState.copy(isExporting = false)
+                            snackbarHostState.showSnackbar(err.message ?: "Failed to export PNG")
+                        }
+                    }
+                }
+
                 WaveformScreen(
                     state = uiState,
                     snackbarHostState = snackbarHostState,
@@ -108,6 +143,9 @@ class MainActivity : ComponentActivity() {
                             positionMs = (dur * fraction).toLong(),
                         )
                     },
+                    onSelectAnimation = { style ->
+                        uiState = uiState.copy(animationStyle = style)
+                    },
                     onSelectBackground = { idx ->
                         uiState = uiState.copy(backgroundIndex = idx)
                     },
@@ -116,6 +154,21 @@ class MainActivity : ComponentActivity() {
                     },
                     onChangeLineThickness = { thickness ->
                         uiState = uiState.copy(lineThicknessDp = thickness)
+                    },
+                    onChangeHeight = { height ->
+                        uiState = uiState.copy(heightDp = height)
+                    },
+                    onToggleExportBackground = { withBg ->
+                        uiState = uiState.copy(exportWithBackground = withBg)
+                    },
+                    onExportPng = { colors ->
+                        val baseName = (uiState.track?.title ?: "waveform")
+                            .substringBeforeLast('.')
+                            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+                            .ifBlank { "waveform" }
+                        val suffix = if (uiState.exportWithBackground) "bg" else "transparent"
+                        pendingExportColors = colors
+                        exportPngLauncher.launch("${baseName}_$suffix.png")
                     },
                 )
             }

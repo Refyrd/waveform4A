@@ -20,8 +20,9 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -46,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -60,7 +63,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,18 +80,27 @@ import dev.waveform4a.audio.ParsedTrack
 import dev.waveform4a.audio.WaveformEngine
 import java.util.Locale
 import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.sin
+import kotlin.math.roundToInt
 
 data class WaveformUiState(
     val track: ParsedTrack? = null,
     val isParsing: Boolean = false,
     val isPlaying: Boolean = false,
+    val isExporting: Boolean = false,
     val progress: Float = 0f,
     val positionMs: Long = 0L,
+    val animationStyle: WaveAnimationStyle = WaveAnimationStyle.Equalizer,
     val backgroundIndex: Int = 0,
     val waveColorIndex: Int = 0,
     val lineThicknessDp: Float = 6f,
+    val heightDp: Float = 200f,
+    val exportWithBackground: Boolean = true,
+)
+
+data class ResolvedStageColors(
+    val background: Color,
+    val content: Color,
+    val wave: Color,
 )
 
 private data class SwatchOption(
@@ -98,7 +109,11 @@ private data class SwatchOption(
     val content: Color,
 )
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalLayoutApi::class,
+)
 @Composable
 fun WaveformScreen(
     state: WaveformUiState,
@@ -106,12 +121,15 @@ fun WaveformScreen(
     onPickTrack: () -> Unit,
     onTogglePlay: () -> Unit,
     onSeek: (Float) -> Unit,
+    onSelectAnimation: (WaveAnimationStyle) -> Unit,
     onSelectBackground: (Int) -> Unit,
     onSelectWaveColor: (Int) -> Unit,
     onChangeLineThickness: (Float) -> Unit,
+    onChangeHeight: (Float) -> Unit,
+    onToggleExportBackground: (Boolean) -> Unit,
+    onExportPng: (ResolvedStageColors) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-
     val backgroundOptions = listOf(
         SwatchOption("Surface", scheme.surfaceContainerHigh, scheme.onSurface),
         SwatchOption("Primary", scheme.primaryContainer, scheme.onPrimaryContainer),
@@ -144,6 +162,11 @@ fun WaveformScreen(
         targetValue = selectedWave.container,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "waveColor",
+    )
+    val stageHeight by animateDpAsState(
+        targetValue = state.heightDp.dp,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "stageHeight",
     )
 
     Scaffold(
@@ -210,7 +233,7 @@ fun WaveformScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(210.dp),
+                            .height(stageHeight),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
@@ -234,7 +257,6 @@ fun WaveformScreen(
                             state.track == null -> {
                                 EmptyWaveformState(
                                     waveColor = waveColor,
-                                    contentColor = stageContent,
                                     onPickTrack = onPickTrack,
                                 )
                             }
@@ -244,6 +266,7 @@ fun WaveformScreen(
                                     bars = state.track.bars,
                                     progress = state.progress,
                                     isPlaying = state.isPlaying,
+                                    style = state.animationStyle,
                                     waveColor = waveColor,
                                     lineThicknessDp = state.lineThicknessDp,
                                     onSeek = onSeek,
@@ -277,8 +300,40 @@ fun WaveformScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Animation",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            WaveAnimationStyle.entries.forEach { styleOption ->
+                                val selected = state.animationStyle == styleOption
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { onSelectAnimation(styleOption) },
+                                    shape = CircleShape,
+                                    label = { Text(styleOption.label) },
+                                    leadingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
+                        }
+                    }
+
                     SwatchRow(
                         title = "Background",
                         options = backgroundOptions,
@@ -293,39 +348,119 @@ fun WaveformScreen(
                         onSelect = onSelectWaveColor,
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SliderControl(
+                        title = "Line thickness",
+                        badgeText = String.format(Locale.US, "%.1f dp", state.lineThicknessDp),
+                        value = state.lineThicknessDp,
+                        valueRange = 2f..12f,
+                        onValueChange = onChangeLineThickness,
+                    )
+
+                    SliderControl(
+                        title = "Height",
+                        badgeText = "${state.heightDp.roundToInt()} dp",
+                        value = state.heightDp,
+                        valueRange = 120f..280f,
+                        onValueChange = onChangeHeight,
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Export PNG",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "Line thickness",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Surface(
+                            FilterChip(
+                                selected = state.exportWithBackground,
+                                onClick = { onToggleExportBackground(!state.exportWithBackground) },
                                 shape = CircleShape,
-                                color = scheme.secondaryContainer,
-                                contentColor = scheme.onSecondaryContainer,
+                                label = {
+                                    Text(if (state.exportWithBackground) "With background" else "Transparent")
+                                },
+                                leadingIcon = if (state.exportWithBackground) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                            Spacer(Modifier.weight(1f))
+                            FilledTonalButton(
+                                onClick = {
+                                    onExportPng(
+                                        ResolvedStageColors(
+                                            background = selectedBg.container,
+                                            content = selectedBg.content,
+                                            wave = selectedWave.container,
+                                        ),
+                                    )
+                                },
+                                enabled = state.track != null && !state.isParsing && !state.isExporting,
+                                shape = CircleShape,
                             ) {
-                                Text(
-                                    text = String.format(Locale.US, "%.1f dp", state.lineThicknessDp),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
                                 )
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (state.isExporting) "Saving..." else "Export")
                             }
                         }
-                        Slider(
-                            value = state.lineThicknessDp,
-                            onValueChange = onChangeLineThickness,
-                            valueRange = 2f..12f,
-                        )
                     }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun SliderControl(
+    title: String,
+    badgeText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Surface(
+                shape = CircleShape,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                )
+            }
+        }
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+        )
     }
 }
 
@@ -372,14 +507,12 @@ private fun TrackHeader(
 @Composable
 private fun EmptyWaveformState(
     waveColor: Color,
-    contentColor: Color,
     onPickTrack: () -> Unit,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Subtle M3 preview bars before a track is loaded.
         Canvas(
             modifier = Modifier
                 .fillMaxWidth(0.7f)
@@ -417,6 +550,7 @@ private fun MaterialEqualizerCanvas(
     bars: List<Float>,
     progress: Float,
     isPlaying: Boolean,
+    style: WaveAnimationStyle,
     waveColor: Color,
     lineThicknessDp: Float,
     onSeek: (Float) -> Unit,
@@ -439,63 +573,31 @@ private fun MaterialEqualizerCanvas(
         0f
     }
 
-    BoxWithConstraints(modifier = modifier) {
-        val widthPx = with(density) { maxWidth.toPx() }
-        val strokePx = with(density) { lineThicknessDp.dp.toPx() }
-        val minSlotPx = strokePx * 1.75f
-        val targetCount = (widthPx / minSlotPx).toInt().coerceIn(16, bars.size.coerceAtLeast(16))
-        val visibleBars = remember(bars, targetCount) {
-            WaveformEngine.resampleBars(bars, targetCount)
-        }
-
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = "Audio waveform equalizer" }
-                .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
-                    }
+    Canvas(
+        modifier = modifier
+            .semantics { contentDescription = "Audio waveform equalizer" }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    onSeek((offset.x / size.width.toFloat()).coerceIn(0f, 1f))
                 }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        onSeek((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
-                    }
-                },
-        ) {
-            val count = visibleBars.size
-            if (count == 0) return@Canvas
-
-            val slot = size.width / count
-            val centerY = size.height / 2f
-            val maxHalfH = (size.height - strokePx) * 0.48f
-            val minHalfH = (strokePx * 0.15f).coerceAtLeast(3f)
-            val activeCutoff = progress * count
-
-            for (i in 0 until count) {
-                val baseAmp = visibleBars[i]
-                val distFromHead = abs(i - activeCutoff)
-                val eqBoost = if (isPlaying && distFromHead < 6f) {
-                    val wave = 0.5f + 0.5f * sin(phase + i * 0.85f)
-                    1f + (1f - distFromHead / 6f) * 0.16f * wave
-                } else {
-                    1f
-                }
-
-                val halfH = (maxHalfH * baseAmp * eqBoost).coerceIn(minHalfH, maxHalfH)
-                val x = slot * (i + 0.5f)
-                val isActive = i <= activeCutoff
-
-                drawLine(
-                    color = if (isActive) waveColor else waveColor.copy(alpha = 0.28f),
-                    start = Offset(x, centerY - halfH),
-                    end = Offset(x, centerY + halfH),
-                    strokeWidth = strokePx,
-                    cap = StrokeCap.Round,
-                )
             }
-        }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures { change, _ ->
+                    change.consume()
+                    onSeek((change.position.x / size.width.toFloat()).coerceIn(0f, 1f))
+                }
+            },
+    ) {
+        val strokePx = with(density) { lineThicknessDp.dp.toPx() }
+        drawWaveform(
+            bars = bars,
+            progress = progress,
+            isPlaying = isPlaying,
+            phase = phase,
+            style = style,
+            waveColor = waveColor,
+            strokePx = strokePx,
+        )
     }
 }
 
@@ -510,7 +612,6 @@ private fun PlaybackStrip(
     contentColor: Color,
     onTogglePlay: () -> Unit,
 ) {
-    // M3 Expressive shape morph: pill when paused, rounded squircle when playing.
     val buttonRadius by animateDpAsState(
         targetValue = if (isPlaying) 14.dp else 28.dp,
         animationSpec = spring(

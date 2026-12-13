@@ -1,7 +1,10 @@
 package dev.waveform4a
 
 import dev.waveform4a.audio.WaveformEngine
+import dev.waveform4a.ui.computeExportPixelSize
+import dev.waveform4a.ui.sampleLocalLoudness
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WaveformEngineTest {
@@ -29,5 +32,19 @@ class WaveformEngineTest {
         assertEquals("00:00", WaveformEngine.formatDuration(0L))
         assertEquals("03:45", WaveformEngine.formatDuration(225_000L))
         assertEquals("00:00", WaveformEngine.formatDuration(-500L))
+    }
+
+    @Test
+    fun computesLocalLoudnessAndExportDimensions() {
+        val bars = listOf(0.1f, 0.2f, 0.8f, 1.0f, 0.9f, 0.2f)
+        val quiet = sampleLocalLoudness(bars, 0f)
+        val loud = sampleLocalLoudness(bars, 0.6f)
+        assertTrue(loud > quiet * 2f)
+
+        val (wLow, hLow) = computeExportPixelSize(120f)
+        val (wHigh, hHigh) = computeExportPixelSize(280f)
+        assertEquals(2048, wLow)
+        assertEquals(2048, wHigh)
+        assertTrue(hHigh > hLow)
     }
 }
