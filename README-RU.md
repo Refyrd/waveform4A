@@ -52,7 +52,7 @@ cargo test
 
 ## Релиз через GitHub Actions
 
-Отправьте тег версии (`v*`) или запустите workflow **Release APK** вручную во вкладке Actions на GitHub, чтобы прогнать тесты и опубликовать `release` и `debug` APK в GitHub Releases:
+Отправьте тег версии (`v*`) или запустите workflow **Release APK** вручную во вкладке Actions на GitHub, чтобы прогнать тесты и опубликовать `Waveform-<tag>.apk` в GitHub Releases:
 ```powershell
 git tag v0.1.0
 git push origin main v0.1.0

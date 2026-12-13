@@ -70,33 +70,45 @@ jobs:
           echo "RELEASE_VERSION=$TAG" >> "$GITHUB_ENV"
           echo "VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
 
-      - name: Run Kotlin tests & build APKs
+      - name: Run Kotlin tests & build release APK
         env:
           RELEASE_KEYSTORE_PASS: ${{ secrets.RELEASE_KEYSTORE_PASS }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASS: ${{ secrets.RELEASE_KEY_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug assembleRelease
+          ./gradlew testDebugUnitTest assembleRelease
 
-      - name: Rename release artifacts
+      - name: Package APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/waveform4A-${RELEASE_TAG}-release.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/waveform4A-${RELEASE_TAG}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/Waveform-${RELEASE_TAG}.apk"
 
-      - name: Upload workflow artifacts
+      - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: waveform4A-${{ env.RELEASE_TAG }}
-          path: dist/*.apk
+          name: Waveform-${{ env.RELEASE_TAG }}
+          path: dist/Waveform-${{ env.RELEASE_TAG }}.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: waveform4A ${{ env.RELEASE_TAG }}
+          name: Waveform ${{ env.RELEASE_TAG }}
           generate_release_notes: true
-          files: dist/*.apk
+          body: |
+            ## Waveform ${{ env.RELEASE_TAG }}
+
+            Android audio waveform visualizer built with Rust (Symphonia) and Kotlin (Jetpack Compose + Material 3 Expressive).
+
+            ### Highlights
+            - Fast native audio decoding in Rust via JNI (MP3, FLAC, WAV, OGG, M4A)
+            - Real-time sliding-window `Wave` and `Bars` modes (flat when paused/silent, reactive to real audio dynamics)
+            - Material 3 Expressive styling with customizable background, line color (including HSV/HEX custom picker), thickness, height, intensity, and smoothness
+            - Hardware-accelerated 720p MP4 video export with muxed AAC audio (`Movies/Waveform4A`)
+
+            ### Installation
+            Download `Waveform-${{ env.RELEASE_TAG }}.apk` below and install it on Android 8.0+ (arm64-v8a, armeabi-v7a, x86_64).
+          files: dist/Waveform-${{ env.RELEASE_TAG }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

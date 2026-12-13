@@ -52,7 +52,7 @@ Run Kotlin JVM unit tests:
 
 ## GitHub Actions Release
 
-Push a version tag (`v*`) or run the **Release APK** workflow manually in GitHub Actions to run tests and publish `release` and `debug` APKs to GitHub Releases:
+Push a version tag (`v*`) or run the **Release APK** workflow manually in GitHub Actions to run tests and publish `Waveform-<tag>.apk` to GitHub Releases:
 ```powershell
 git tag v0.1.0
 git push origin main v0.1.0
